@@ -131,11 +131,16 @@ public:
 #endif
     exch_stream = s;
   }
-  // exec-space instance on exch_stream (or the default instance when unset)
+  // exec-space instance on exch_stream (or the default instance when unset).
+  // IMPORTANT: only honor the caller stream at a SINGLE rank. At nprocs>1 the exchange
+  // does GPU-aware MPI whose ordering fences (CommKokkos) target the DEFAULT execution
+  // space; running the pack/unpack on a different stream would let MPI read the send
+  // buffer before the pack completes -> stale ghosts -> lost atoms. So fall back to the
+  // default instance for >1 rank (matches the original, correct behavior).
   DeviceType exch_exec() const {
 #ifdef KOKKOS_ENABLE_HIP
     if constexpr (std::is_same_v<DeviceType, Kokkos::HIP>) {
-      if (exch_inst_set_) return exch_inst_;
+      if (exch_inst_set_ && comm->nprocs == 1) return exch_inst_;
     }
 #endif
     return DeviceType();
