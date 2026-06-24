@@ -702,7 +702,10 @@ void CommKokkos::forward_comm(Pair *pair, int size)
     k_sendlist.sync_host();
     CommBrick::forward_comm(pair, size);
   } else {
-    k_sendlist.sync_device();
+    // On a single rank k_sendlist is already synced to device every step by the
+    // coordinate forward_comm; this re-sync is a redundant *synchronous* deep_copy
+    // (a device fence) that is illegal during HIP-graph capture. Skip it at nprocs==1.
+    if (nprocs > 1) k_sendlist.sync_device();
     forward_comm_device<LMPDeviceType>(pair, size);
   }
 }
@@ -814,7 +817,8 @@ void CommKokkos::reverse_comm(Pair *pair, int size)
     k_sendlist.sync_host();
     CommBrick::reverse_comm(pair, size);
   } else {
-    k_sendlist.sync_device();
+    // see forward_comm(Pair*): redundant synchronous deep_copy fence; skip at 1 rank.
+    if (nprocs > 1) k_sendlist.sync_device();
     reverse_comm_device<LMPDeviceType>(pair, size);
   }
 }
