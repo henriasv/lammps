@@ -86,6 +86,7 @@ cdef extern from "mliap_data_kokkos.h" namespace "LAMMPS_NS":
 
         void forward_exchange[CommType]  (CommType * copy_from, CommType * copy_to, int vec_len) except +
         void reverse_exchange[CommType] (CommType * copy_from, CommType * copy_to, int vec_len) except +
+        void set_exch_stream(void * s) except +
 
 cdef extern from "mliap_unified_kokkos.h" namespace "LAMMPS_NS":
     cdef cppclass MLIAPDummyDescriptor:
@@ -192,6 +193,12 @@ cdef class MLIAPDataPy:
             self.update_pair_forces_cpu(fij)
         else:
             self.update_pair_forces_gpu(fij)
+
+    def set_exch_stream(self, uintptr_t stream_ptr):
+        # stream_ptr: raw hipStream_t address (e.g. torch.cuda.Stream().cuda_stream).
+        # 0 -> reset to default stream. Routes the ghost-exchange kernels onto the
+        # torch stream so the whole force callback can be HIP-graph captured.
+        self.data.set_exch_stream(<void*>stream_ptr)
 
     def forward_exchange(self, copy_from, copy_to, vec_len):
         cdef uintptr_t copy_from_ptr, copy_to_ptr;

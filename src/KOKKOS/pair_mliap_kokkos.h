@@ -104,6 +104,43 @@ public:
   enum class COMM_TYPE {FLOAT=0, DOUBLE, UNSET} comm_type;
   int vec_len;
 
+ public:
+  // Optional torch-provided HIP stream so the ghost-exchange kernels run on the
+  // SAME (capturable) stream as the torch model -> enables HIP-graph capture of the
+  // whole mliap force callback. nullptr = default stream (current behavior).
+  void *exch_stream = nullptr;
+#ifdef KOKKOS_ENABLE_HIP
+  // CACHED exec-space instance wrapping exch_stream. Constructing a fresh
+  // Kokkos::HIP(stream) per call lazily allocates per-instance scratch on first launch
+  // -- an illegal hipMalloc if that first launch happens during HIP-graph capture. So
+  // we build the instance ONCE (only when the stream pointer changes) and reuse it; the
+  // scratch is then primed by the warmup launches (same stream) BEFORE capture.
+  DeviceType exch_inst_ {};
+  bool exch_inst_set_ = false;
+#endif
+  void set_exch_stream(void *s) {
+#ifdef KOKKOS_ENABLE_HIP
+    if constexpr (std::is_same_v<DeviceType, Kokkos::HIP>) {
+      if (s != exch_stream) {        // (re)build only on change -> none during capture
+        exch_stream = s;
+        exch_inst_set_ = (s != nullptr);
+        if (s) exch_inst_ = DeviceType(static_cast<hipStream_t>(s));
+      }
+      return;
+    }
+#endif
+    exch_stream = s;
+  }
+  // exec-space instance on exch_stream (or the default instance when unset)
+  DeviceType exch_exec() const {
+#ifdef KOKKOS_ENABLE_HIP
+    if constexpr (std::is_same_v<DeviceType, Kokkos::HIP>) {
+      if (exch_inst_set_) return exch_inst_;
+    }
+#endif
+    return DeviceType();
+  }
+
   typename AT::t_kkfloat_1d_3_lr_randomread x;
   typename AT::t_kkfloat_1d_3_randomread v;
   typename AT::t_kkacc_1d_3 f;

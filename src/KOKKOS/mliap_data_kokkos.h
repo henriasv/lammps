@@ -212,6 +212,10 @@ public:
     pairmliap->reverse_comm(copy_from, copy_to, vec_len);
   }
 
+  // set the (torch-provided) HIP stream the exchange kernels run on, so the exchange
+  // shares a capturable stream with the torch model -> enables HIP-graph capture.
+  void set_exch_stream(void *s){ pairmliap->set_exch_stream(s); }
+
 
 #ifdef LMP_KOKKOS_GPU
   MLIAPDataKokkosDevice(MLIAPDataKokkos<LMPHostType> &base) : ndescriptors(-1),nparams(-1),nelements(-1),ntotal(-1),nlistatoms(-1),nlocal(-1),natomneigh(-1),
